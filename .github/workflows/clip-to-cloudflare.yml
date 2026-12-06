@@ -89,13 +89,14 @@ jobs:
           PY
 
       - name: Prepare YouTube cookies (optional)
-        if: ${{ secrets.YT_COOKIES != '' }}
         env:
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
         run: |
-          printf '%s\n' "$YT_COOKIES" > "${{ runner.temp }}/yt-cookies.txt"
-          chmod 600 "${{ runner.temp }}/yt-cookies.txt"
-          echo "YTDLP_COOKIES_FILE=${{ runner.temp }}/yt-cookies.txt" >> "$GITHUB_ENV"
+          if [ -n "$YT_COOKIES" ]; then
+            printf '%s\n' "$YT_COOKIES" > "${{ runner.temp }}/yt-cookies.txt"
+            chmod 600 "${{ runner.temp }}/yt-cookies.txt"
+            echo "YTDLP_COOKIES_FILE=${{ runner.temp }}/yt-cookies.txt" >> "$GITHUB_ENV"
+          fi
 
       - name: Run clipping pipeline & sync clips to R2
         env:
