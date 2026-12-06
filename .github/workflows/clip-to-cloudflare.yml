@@ -93,9 +93,16 @@ jobs:
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
         run: |
           if [ -n "$YT_COOKIES" ]; then
-            printf '%s\n' "$YT_COOKIES" > "${{ runner.temp }}/yt-cookies.txt"
+            printf '%s\n' "$YT_COOKIES" | tr -d '\r' > "${{ runner.temp }}/yt-cookies.txt"
             chmod 600 "${{ runner.temp }}/yt-cookies.txt"
             echo "YTDLP_COOKIES_FILE=${{ runner.temp }}/yt-cookies.txt" >> "$GITHUB_ENV"
+            line_count=$(wc -l < "${{ runner.temp }}/yt-cookies.txt")
+            echo "Prepared yt-cookies.txt ($line_count lines)"
+            if ! head -n 1 "${{ runner.temp }}/yt-cookies.txt" | grep -qE '^# (Netscape )?HTTP Cookie File'; then
+              echo "::warning::YT_COOKIES does not start with '# Netscape HTTP Cookie File'. Export Netscape cookies.txt format for yt-dlp."
+            fi
+          else
+            echo "::notice::YT_COOKIES secret is empty/not set; yt-dlp will run without YouTube cookies."
           fi
 
       - name: Run clipping pipeline & sync clips to R2

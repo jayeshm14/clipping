@@ -47,6 +47,7 @@ def download_video(
         if not cf_path.is_file():
             raise FileNotFoundError(f"yt-dlp cookies file not found: {cf_path}")
         cookiefile_str = str(cf_path)
+        logger.info("Using yt-dlp cookies file: %s", cf_path)
 
     # First extract info so we know the video_id and can skip re-downloading if cached.
     probe_opts: dict[str, Any] = {
