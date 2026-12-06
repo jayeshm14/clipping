@@ -60,12 +60,11 @@ jobs:
 
       - name: Install Python dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0" "torchaudio==2.8.0" "torchvision==0.23.0"
-          pip install --extra-index-url https://download.pytorch.org/whl/cpu "yt-dlp[default]" "git+https://github.com/ClipsAI/clipsai.git" python-magic "pyannote-audio==4.1.1" "whisperx==3.8.6" "pandas<3" "protobuf<5,>=4.25.3" "opencv-python==4.11.0.86" "opencv-contrib-python==4.11.0.86" absl-py flatbuffers sounddevice sentencepiece python-dotenv requests nltk
-          pip install --no-deps --force-reinstall "mediapipe==0.10.21" "numpy==1.26.4"
+          python -m pip install --upgrade pip uv
+          uv pip install --system --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match "torch==2.8.0" "torchaudio==2.8.0" "torchvision==0.23.0" "yt-dlp[default]" "git+https://github.com/ClipsAI/clipsai.git" python-magic "pyannote-audio==4.1.1" "whisperx==3.8.6" "pandas<3" "huggingface-hub==0.36.2" "omegaconf==2.4.0" "opencv-python==4.11.0.86" "opencv-contrib-python==4.11.0.86" absl-py flatbuffers jax jaxlib sounddevice sentencepiece python-dotenv requests nltk
+          uv pip install --system --no-deps --reinstall "mediapipe==0.10.21" "numpy==1.26.4" "protobuf==4.25.9"
           python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
-          python -c "import torch, torchaudio, whisperx, clipsai, pyannote.audio, mediapipe, cv2; from clipsai import ClipFinder, MediaEditor, Transcriber, resize; print('CI_IMPORTS_OK', torch.__version__, torchaudio.__version__, pyannote.audio.__version__, cv2.__version__, mediapipe.__version__)"
+          python -c "import torch, torchaudio, whisperx, clipsai, pyannote.audio, mediapipe, cv2, google.protobuf; from clipsai import ClipFinder, MediaEditor, Transcriber, resize; assert hasattr(mediapipe, 'solutions'); print('CI_IMPORTS_OK', torch.__version__, torchaudio.__version__, pyannote.audio.__version__, cv2.__version__, mediapipe.__version__, google.protobuf.__version__)"
 
       - name: Claim Cloudflare queue job
         if: ${{ inputs.job_id != '' }}
