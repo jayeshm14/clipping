@@ -1,0 +1,160 @@
+name: Clip Video to Cloudflare R2
+
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: "YouTube or Twitch URL to clip"
+        required: true
+        type: string
+      max_clips:
+        description: "Maximum vertical clips"
+        default: "5"
+        type: string
+      min_duration:
+        description: "Minimum clip duration in seconds"
+        default: "15"
+        type: string
+      max_duration:
+        description: "Maximum clip duration in seconds"
+        default: "60"
+        type: string
+      whisper_model:
+        description: "WhisperX model (tiny, base, small)"
+        default: "small"
+        type: string
+      resize_mode:
+        description: "9:16 mode (auto or center)"
+        default: "auto"
+        type: string
+      postiz_action:
+        description: "Postiz publish action (none, draft, schedule, now)"
+        default: "none"
+        type: string
+      job_id:
+        description: "Optional Worker R2 queue job ID"
+        default: ""
+        type: string
+
+jobs:
+  clip-and-sync:
+    runs-on: ubuntu-latest
+    env:
+      PYANNOTE_AUTH_TOKEN: ${{ secrets.PYANNOTE_AUTH_TOKEN }}
+      CLOUDFLARE_WORKER_URL: ${{ secrets.CLOUDFLARE_WORKER_URL }}
+      CLOUDFLARE_SYNC_KEY: ${{ secrets.CLOUDFLARE_SYNC_KEY }}
+      TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libmagic1
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install "yt-dlp[default]" "git+https://github.com/ClipsAI/clipsai.git" python-magic mediapipe==0.10.21 "numpy<2" "pandas<3" whisperx python-dotenv requests nltk
+          python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
+
+      - name: Claim Cloudflare queue job
+        if: ${{ inputs.job_id != '' }}
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+        run: |
+          python - << 'PY'
+          import os, requests
+          worker_url = os.environ["CLOUDFLARE_WORKER_URL"].rstrip("/")
+          sync_key = os.environ["CLOUDFLARE_SYNC_KEY"]
+          job_id = os.environ["JOB_ID"]
+          resp = requests.post(
+              f"{worker_url}/api/jobs/{job_id}/claim",
+              json={"stage": "downloading"},
+              headers={"Authorization": f"Bearer {sync_key}"},
+              timeout=30,
+          )
+          print("Claim response:", resp.status_code, resp.text)
+          if resp.status_code not in (200, 201, 409):
+              resp.raise_for_status()
+          PY
+
+      - name: Run clipping pipeline & sync clips to R2
+        env:
+          VIDEO_URL: ${{ inputs.video_url }}
+          MAX_CLIPS: ${{ inputs.max_clips }}
+          MIN_DURATION: ${{ inputs.min_duration }}
+          MAX_DURATION: ${{ inputs.max_duration }}
+          WHISPER_MODEL: ${{ inputs.whisper_model }}
+          RESIZE_MODE: ${{ inputs.resize_mode }}
+        run: |
+          python run_pipeline.py "$VIDEO_URL" \
+            --max-clips "$MAX_CLIPS" \
+            --min-duration "$MIN_DURATION" \
+            --max-duration "$MAX_DURATION" \
+            --whisper-model "$WHISPER_MODEL" \
+            --resize-mode "$RESIZE_MODE" \
+            --skip-postiz \
+            --push-cloudflare
+
+      - name: Publish via Worker (optional) & complete job
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+          POSTIZ_ACTION: ${{ inputs.postiz_action }}
+        run: |
+          python - << 'PY'
+          import glob, json, os, requests
+          manifests = sorted(glob.glob("output/*/manifest.json"), key=os.path.getmtime)
+          video_id = None
+          if manifests:
+              data = json.loads(open(manifests[-1], encoding="utf-8").read())
+              video_id = (data.get("source") or {}).get("video_id")
+          worker_url = os.environ["CLOUDFLARE_WORKER_URL"].rstrip("/")
+          sync_key = os.environ["CLOUDFLARE_SYNC_KEY"]
+          headers = {"Authorization": f"Bearer {sync_key}"}
+
+          action = (os.environ.get("POSTIZ_ACTION") or "none").lower()
+          if video_id and action in ("draft", "schedule", "now"):
+              pub = requests.post(
+                  f"{worker_url}/api/videos/{video_id}/publish",
+                  json={"postiz_type": action},
+                  headers=headers,
+                  timeout=120,
+              )
+              print("Postiz publish:", pub.status_code, pub.text)
+
+          job_id = os.environ.get("JOB_ID", "")
+          if job_id:
+              comp = requests.post(
+                  f"{worker_url}/api/jobs/{job_id}/complete",
+                  json={"status": "completed", "stage": "done", "video_id": video_id},
+                  headers=headers,
+                  timeout=30,
+              )
+              print("Job complete:", comp.status_code, comp.text)
+              comp.raise_for_status()
+          PY
+
+      - name: Report failure to Cloudflare Worker queue
+        if: ${{ failure() && inputs.job_id != '' }}
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+        run: |
+          python - << 'PY'
+          import os, requests
+          worker_url = os.environ["CLOUDFLARE_WORKER_URL"].rstrip("/")
+          sync_key = os.environ["CLOUDFLARE_SYNC_KEY"]
+          job_id = os.environ["JOB_ID"]
+          requests.post(
+              f"{worker_url}/api/jobs/{job_id}/complete",
+              json={"status": "failed", "stage": "error", "error": "GitHub Actions workflow failed"},
+              headers={"Authorization": f"Bearer {sync_key}"},
+              timeout=30,
+          )
+          PY

@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clipping Pipeline — YT-DLP → ClipsAI → Postiz</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #121826;
+      --border: #1f2937;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; margin-bottom: 24px; border-bottom: 1px solid var(--border); padding-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.4rem; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.8rem; }
+    .badge {
+      padding: 4px 10px; border-radius: 999px; background: var(--card);
+      border: 1px solid var(--border); color: var(--muted);
+    }
+    .badge.ok { border-color: rgba(16,185,129,0.4); color: var(--ok); }
+    .badge.warn { border-color: rgba(245,158,11,0.4); color: var(--warn); }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 20px; margin-bottom: 20px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    input, select {
+      width: 100%; padding: 10px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background: #0d1320; color: var(--text);
+      font-size: 0.95rem;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 14px; }
+    button {
+      background: var(--accent); color: #fff; border: none; border-radius: 8px;
+      padding: 10px 18px; font-weight: 600; cursor: pointer; font-size: 0.92rem;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary { background: #1f2937; }
+    button.secondary:hover { background: #374151; }
+    .clips-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px;
+      margin-top: 14px;
+    }
+    .clip-card {
+      background: #0d1320; border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    video { width: 100%; aspect-ratio: 9 / 16; background: #000; display: block; }
+    .clip-meta { padding: 12px; font-size: 0.82rem; display: flex; flex-direction: column; gap: 6px; }
+    .muted { color: var(--muted); }
+    .job-item {
+      padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+      margin-top: 8px; display: flex; justify-content: space-between; gap: 12px; align-items: center;
+    }
+    a.dl { color: #93c5fd; text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Automated Shorts Pipeline</h1>
+        <div class="muted" style="font-size: 0.85rem;">yt-dlp → ClipsAI (9:16 speaker tracking) → Postiz</div>
+      </div>
+      <div class="badges" id="statusBadges"></div>
+    </header>
+
+    <section class="card">
+      <h2 style="margin-top:0;font-size:1.1rem;">Create Clips from URL</h2>
+      <div>
+        <label for="url">YouTube / Twitch / Video URL</label>
+        <input id="url" placeholder="https://www.youtube.com/watch?v=..." />
+      </div>
+      <div class="grid" style="margin-top:12px;">
+        <div>
+          <label for="maxClips">Max Clips</label>
+          <input id="maxClips" type="number" value="5" min="1" max="20" />
+        </div>
+        <div>
+          <label for="minDuration">Min Duration (s)</label>
+          <input id="minDuration" type="number" value="15" min="5" max="180" />
+        </div>
+        <div>
+          <label for="maxDuration">Max Duration (s)</label>
+          <input id="maxDuration" type="number" value="60" min="10" max="300" />
+        </div>
+        <div>
+          <label for="whisperModel">WhisperX Model</label>
+          <select id="whisperModel">
+            <option value="tiny" selected>tiny (fastest CPU)</option>
+            <option value="base">base</option>
+            <option value="small">small (better Hindi/Hinglish)</option>
+            <option value="medium">medium</option>
+          </select>
+        </div>
+        <div>
+          <label for="resizeMode">9:16 Resize Mode</label>
+          <select id="resizeMode">
+            <option value="auto" selected>auto (ClipsAI speaker-track)</option>
+            <option value="center">center (FFmpeg fast crop)</option>
+          </select>
+        </div>
+        <div>
+          <label for="postizType">Postiz Action</label>
+          <select id="postizType">
+            <option value="draft" selected>Draft</option>
+            <option value="schedule">Schedule</option>
+            <option value="now">Publish Now</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <label style="display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;">
+          <input id="publishPostiz" type="checkbox" style="width:auto;" />
+          <span>Auto-send generated clips to Postiz</span>
+        </label>
+        <input id="accessKey" type="password" placeholder="Optional X-Pipeline-Key (if set in .env)" style="max-width:260px;" />
+        <button id="submitBtn" onclick="submitJob()">Generate Shorts</button>
+      </div>
+      <div id="jobsList" style="margin-top:14px;"></div>
+    </section>
+
+    <section id="videosContainer"></section>
+  </div>
+
+  <script>
+    function headers() {
+      const h = { "Content-Type": "application/json" };
+      const key = document.getElementById("accessKey").value.trim();
+      if (key) h["X-Pipeline-Key"] = key;
+      return h;
+    }
+
+    async function loadHealth() {
+      const res = await fetch("/api/health");
+      const d = await res.json();
+      const el = document.getElementById("statusBadges");
+      el.innerHTML = [
+        `<span class="badge ${d.ffmpeg ? 'ok' : 'warn'}">FFmpeg: ${d.ffmpeg ? 'ready' : 'missing'}</span>`,
+        `<span class="badge ${d.pyannote_configured ? 'ok' : 'warn'}">ClipsAI Speaker-Track: ${d.pyannote_configured ? 'enabled' : 'center fallback'}</span>`,
+        `<span class="badge ${d.postiz_configured ? 'ok' : 'warn'}">Postiz: ${d.postiz_configured ? 'connected' : 'not configured'}</span>`,
+        `<span class="badge ${d.cloudflared ? 'ok' : 'warn'}">Cloudflare Tunnel: ${d.cloudflared ? 'ready' : 'missing'}</span>`
+      ].join("");
+    }
+
+    async function loadJobs() {
+      const res = await fetch("/api/jobs");
+      const jobs = await res.json();
+      const el = document.getElementById("jobsList");
+      if (!jobs.length) { el.innerHTML = ""; return; }
+      el.innerHTML = jobs.slice(0, 5).map(j => `
+        <div class="job-item">
+          <div>
+            <strong>${j.title || j.url}</strong>
+            <div class="muted" style="font-size:0.8rem;">Stage: ${j.stage}${j.error ? ' — ' + j.error : ''}</div>
+          </div>
+          <span class="badge ${j.status === 'completed' ? 'ok' : j.status === 'failed' ? 'warn' : ''}">${j.status}</span>
+        </div>
+      `).join("");
+    }
+
+    async function loadVideos() {
+      const res = await fetch("/api/videos");
+      const videos = await res.json();
+      const el = document.getElementById("videosContainer");
+      if (!videos.length) {
+        el.innerHTML = `<div class="card muted">No generated clips yet. Submit a URL above to start!</div>`;
+        return;
+      }
+      el.innerHTML = videos.map(v => `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div>
+              <h2 style="margin:0;font-size:1.1rem;">${v.source.title}</h2>
+              <div class="muted" style="font-size:0.82rem;">ID: ${v.source.video_id} • ${v.clips.length} clip(s)</div>
+            </div>
+            <button class="secondary" onclick="publishVideo('${v.source.video_id}')">Send All to Postiz</button>
+          </div>
+          <div class="clips-grid">
+            ${v.clips.map(c => `
+              <div class="clip-card">
+                <video controls preload="metadata" src="${c.media_url}"></video>
+                <div class="clip-meta">
+                  <div><strong>Clip ${c.index}</strong> • ${c.duration.toFixed(1)}s</div>
+                  <div class="muted">${c.resize_method}</div>
+                  <a class="dl" href="${c.media_url}" download>Download MP4</a>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function submitJob() {
+      const url = document.getElementById("url").value.trim();
+      if (!url) return alert("Please enter a video URL.");
+      const res = await fetch("/api/jobs", {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({
+          url,
+          max_clips: Number(document.getElementById("maxClips").value),
+          min_duration: Number(document.getElementById("minDuration").value),
+          max_duration: Number(document.getElementById("maxDuration").value),
+          whisper_model: document.getElementById("whisperModel").value,
+          resize_mode: document.getElementById("resizeMode").value,
+          publish_to_postiz: document.getElementById("publishPostiz").checked,
+          postiz_type: document.getElementById("postizType").value,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(err.detail || "Failed to enqueue job");
+      }
+      document.getElementById("url").value = "";
+      await loadJobs();
+    }
+
+    async function publishVideo(videoId) {
+      const postiz_type = document.getElementById("postizType").value;
+      const res = await fetch(`/api/videos/${videoId}/publish`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ postiz_type }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return alert(data.detail || "Postiz publish failed");
+      alert(`Sent ${data.published} clip(s) to Postiz (${postiz_type})!`);
+    }
+
+    loadHealth();
+    loadJobs();
+    loadVideos();
+    setInterval(() => { loadJobs(); loadVideos(); }, 5000);
+  </script>
+</body>
+</html>

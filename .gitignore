@@ -1,0 +1,21 @@
+# Local environments, binaries, and generated media
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+bin/
+downloads/
+work/
+output/
+
+# Secrets & local-only env files
+.env
+.env.postiz
+*.log
+
+# Cloned upstream submodules/repos (installed directly via pip in CI)
+repos/
+
+# Node / Wrangler build caches
+node_modules/
+.wrangler/

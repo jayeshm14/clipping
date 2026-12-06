@@ -1,0 +1,11 @@
+-e ./repos/yt-dlp[default]
+-e ./repos/clipsai
+python-magic-bin
+mediapipe==0.10.21
+numpy<2
+pandas<3
+whisperx
+python-dotenv
+requests
+fastapi
+uvicorn
