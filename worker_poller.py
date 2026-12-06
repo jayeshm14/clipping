@@ -163,6 +163,7 @@ def process_one_job(
             downloads_dir=job_cfg.downloads_dir,
             max_height=job_cfg.max_video_height,
             cookies_from_browser=job_cfg.cookies_from_browser,
+            cookies_file=job_cfg.cookies_file,
         )
         video_id = video.video_id
 

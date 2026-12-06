@@ -42,7 +42,7 @@ A standalone gallery, URL queue, & Postiz publisher Worker is deployed at **`htt
 - Source: [`cloudflare-worker/worker.js`](./cloudflare-worker/worker.js) & [`cloudflare-worker/cloudflare.config.ts`](./cloudflare-worker/cloudflare.config.ts)
 - **Queue a YouTube URL straight from the Cloudflare web UI**:
   1. **100% Cloud via GitHub Actions** ([`.github/workflows/clip-to-cloudflare.yml`](./.github/workflows/clip-to-cloudflare.yml)):
-     - Set GitHub repository secrets on `jayeshm14/clipping`: `CLOUDFLARE_WORKER_URL`, `CLOUDFLARE_SYNC_KEY`, and optionally `PYANNOTE_AUTH_TOKEN`.
+     - Set GitHub repository secrets on `jayeshm14/clipping`: `CLOUDFLARE_WORKER_URL`, `CLOUDFLARE_SYNC_KEY`, optionally `PYANNOTE_AUTH_TOKEN`, and `YT_COOKIES` (Netscape `cookies.txt` export from a logged-in YouTube session — required when YouTube prompts GitHub runner IPs with "Sign in to confirm you’re not a bot").
      - Add a Cloudflare Worker secret named `GITHUB_TOKEN` (fine-grained GitHub PAT with `Actions: Read and write` for `jayeshm14/clipping`) so submitting a URL in the UI triggers GitHub Actions automatically.
   2. **Or poll the Cloudflare queue from your PC**:
      ```powershell

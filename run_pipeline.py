@@ -87,6 +87,11 @@ def parse_args() -> argparse.Namespace:
         help="Upload generated vertical clips and manifest.json to your 24/7 Cloudflare Worker + R2 gallery",
     )
     parser.add_argument(
+        "--cookies-file",
+        type=Path,
+        help="Path to a Netscape-format cookies.txt file for yt-dlp authentication",
+    )
+    parser.add_argument(
         "--verbose",
         action="store_true",
         help="Enable debug logging",
@@ -117,6 +122,8 @@ def main() -> int:
         config.resize_mode = args.resize_mode
     if args.postiz_type:
         config.postiz_post_type = args.postiz_type
+    if args.cookies_file:
+        config.cookies_file = args.cookies_file
 
     if args.list_postiz_channels:
         if not config.postiz_api_key:
@@ -145,6 +152,7 @@ def main() -> int:
             downloads_dir=config.downloads_dir,
             max_height=config.max_video_height,
             cookies_from_browser=config.cookies_from_browser,
+            cookies_file=config.cookies_file,
         )
 
     # Stage 2: ClipsAI (Transcribe -> Find Clips -> Trim -> 9:16 Reframe)

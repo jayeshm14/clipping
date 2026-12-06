@@ -56,6 +56,7 @@ class PipelineConfig:
     # YT-DLP settings
     max_video_height: int = 1080
     cookies_from_browser: str | None = None
+    cookies_file: Path | None = None
 
     # ClipsAI settings
     whisper_model: str = "tiny"
@@ -108,6 +109,7 @@ class PipelineConfig:
             output_dir=Path(os.getenv("OUTPUT_DIR", ROOT_DIR / "output")),
             max_video_height=int(os.getenv("MAX_VIDEO_HEIGHT", "1080")),
             cookies_from_browser=os.getenv("YTDLP_COOKIES_FROM_BROWSER") or None,
+            cookies_file=Path(raw_cf) if (raw_cf := (os.getenv("YTDLP_COOKIES_FILE") or "").strip()) else None,
             whisper_model=os.getenv("WHISPER_MODEL", "tiny"),
             device=device,
             precision=precision,

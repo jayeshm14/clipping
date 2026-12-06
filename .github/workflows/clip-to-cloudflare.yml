@@ -63,7 +63,8 @@ jobs:
           python -m pip install --upgrade pip uv
           uv pip install --system --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match "torch==2.8.0" "torchaudio==2.8.0" "torchvision==0.23.0" "yt-dlp[default]" "git+https://github.com/ClipsAI/clipsai.git" python-magic "pyannote-audio==4.1.1" "whisperx==3.8.6" "pandas<3" "huggingface-hub==0.36.2" "omegaconf==2.4.0" "opencv-python==4.11.0.86" "opencv-contrib-python==4.11.0.86" absl-py flatbuffers jax jaxlib sounddevice sentencepiece python-dotenv requests nltk
           uv pip install --system --no-deps --reinstall "mediapipe==0.10.21" "numpy==1.26.4" "protobuf==4.25.9"
-          python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab')"
+          mkdir -p work/nltk_data
+          python -m nltk.downloader -d work/nltk_data punkt punkt_tab
           python -c "import torch, torchaudio, whisperx, clipsai, pyannote.audio, mediapipe, cv2, google.protobuf; from clipsai import ClipFinder, MediaEditor, Transcriber, resize; assert hasattr(mediapipe, 'solutions'); print('CI_IMPORTS_OK', torch.__version__, torchaudio.__version__, pyannote.audio.__version__, cv2.__version__, mediapipe.__version__, google.protobuf.__version__)"
 
       - name: Claim Cloudflare queue job
@@ -86,6 +87,15 @@ jobs:
           if resp.status_code not in (200, 201, 409):
               resp.raise_for_status()
           PY
+
+      - name: Prepare YouTube cookies (optional)
+        if: ${{ secrets.YT_COOKIES != '' }}
+        env:
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          printf '%s\n' "$YT_COOKIES" > "${{ runner.temp }}/yt-cookies.txt"
+          chmod 600 "${{ runner.temp }}/yt-cookies.txt"
+          echo "YTDLP_COOKIES_FILE=${{ runner.temp }}/yt-cookies.txt" >> "$GITHUB_ENV"
 
       - name: Run clipping pipeline & sync clips to R2
         env:

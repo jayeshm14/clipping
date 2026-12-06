@@ -36,9 +36,17 @@ def download_video(
     downloads_dir: Path,
     max_height: int = 1080,
     cookies_from_browser: str | None = None,
+    cookies_file: Path | str | None = None,
 ) -> DownloadedVideo:
     """Download a video from YouTube, Twitch, or another yt-dlp supported URL."""
     downloads_dir.mkdir(parents=True, exist_ok=True)
+
+    cookiefile_str: str | None = None
+    if cookies_file:
+        cf_path = Path(cookies_file)
+        if not cf_path.is_file():
+            raise FileNotFoundError(f"yt-dlp cookies file not found: {cf_path}")
+        cookiefile_str = str(cf_path)
 
     # First extract info so we know the video_id and can skip re-downloading if cached.
     probe_opts: dict[str, Any] = {
@@ -48,6 +56,8 @@ def download_video(
     }
     if cookies_from_browser:
         probe_opts["cookiesfrombrowser"] = (cookies_from_browser,)
+    if cookiefile_str:
+        probe_opts["cookiefile"] = cookiefile_str
 
     with yt_dlp.YoutubeDL(probe_opts) as ydl:
         info = ydl.extract_info(url, download=False)
@@ -74,6 +84,8 @@ def download_video(
     }
     if cookies_from_browser:
         ydl_opts["cookiesfrombrowser"] = (cookies_from_browser,)
+    if cookiefile_str:
+        ydl_opts["cookiefile"] = cookiefile_str
 
     logger.info("Downloading source video via yt-dlp: %s", title)
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
